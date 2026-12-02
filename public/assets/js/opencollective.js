@@ -27,30 +27,22 @@ page.
 */
 
 const graphQL = `
-query Members($collectiveSlug: String!, $role: String, $limit: Int, $offset: Int, $orderBy: String) {
-  allMembers(
-    collectiveSlug: $collectiveSlug
-    role: $role
-    limit: $limit
-    offset: $offset
-    orderBy: $orderBy
-  ) {
-    stats {
-      totalDonations
-      __typename
+query Members($slug: String!, $limit: Int!) {
+  account(slug: $slug) {
+    members(role: [BACKER], limit: $limit, orderByTotalContributed: DESC) {
+      nodes {
+        totalDonations {
+          valueInCents
+        }
+        account {
+          type
+          name
+          slug
+          website
+          imageUrl
+        }
+      }
     }
-    member {
-      type
-      name
-      company
-      description
-      slug
-      website
-      imageUrl
-      isIncognito
-      __typename
-    }
-    __typename
   }
 }
 `;
@@ -103,8 +95,17 @@ function applyOverrides(members) {
 	return result.sort((a, b) => b.stats.totalDonations - a.stats.totalDonations);
 }
 
+// Incognito contributors have no public account: show them as anonymous
+const incognito = {
+	type: "INDIVIDUAL",
+	name: "",
+	slug: "incognito-",
+	website: null,
+	imageUrl: "https://opencollective.com/static/images/default-anonymous-logo.svg",
+};
+
 async function fetchMembers() {
-	const req = await fetch("https://opencollective.com/api/graphql/v1", {
+	const req = await fetch("https://opencollective.com/api/graphql/v2", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -113,10 +114,7 @@ async function fetchMembers() {
 			query: graphQL,
 			operationName: "Members",
 			variables: {
-				"collectiveSlug": "luanti",
-				"offset": 0,
-				"role": "BACKER",
-				"orderBy": "totalDonations",
+				"slug": "luanti",
 				"limit": 100
 			},
 		}),
@@ -126,7 +124,23 @@ async function fetchMembers() {
 		throw Error("Failed to load members");
 	}
 
-	return (await req.json()).data.allMembers;
+	// An account appears once per membership (one per tier), with the same total each time
+	const seen = new Set();
+	const members = [];
+	for (const node of (await req.json()).data.account.members.nodes) {
+		if (node.account && seen.has(node.account.slug)) {
+			continue;
+		}
+		if (node.account) {
+			seen.add(node.account.slug);
+		}
+		members.push({
+			stats: { totalDonations: node.totalDonations.valueInCents },
+			member: node.account ?? incognito,
+		});
+	}
+
+	return members;
 }
 
 function addMember(member) {
@@ -184,4 +198,4 @@ async function load() {
 	}
 }
 
-window.addEventListener("load", load());
+window.addEventListener("load", load);
