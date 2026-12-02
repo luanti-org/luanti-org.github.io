@@ -1,6 +1,6 @@
 latest:
-  version: "5.18.0"
-  version_code: 5018000
-  date: "2026-10-29"
+  version: "5.18.1"
+  version_code: 5018001
+  date: "2026-12-01"
   protocol_version: 54
   url: "https://www.luanti.org/downloads/"
