@@ -198,4 +198,4 @@ async function load() {
 	}
 }
 
-window.addEventListener("load", load());
+window.addEventListener("load", load);
